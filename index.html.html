@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>聲波突擊 2.0：頻率超載 | Sonic Surge: Frequency Overdrive</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #04040a;
+            color: #ffffff;
+            font-family: 'Noto Sans TC', 'Orbitron', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        .font-cyber { font-family: 'Orbitron', 'Noto Sans TC', sans-serif; }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, #0d1128 0%, #04040a 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: none;
+        }
+        .neon-text-cyan { text-shadow: 0 0 10px rgba(0, 243, 255, 0.85), 0 0 22px rgba(0, 243, 255, 0.5); }
+        .neon-text-pink { text-shadow: 0 0 10px rgba(255, 0, 127, 0.85), 0 0 22px rgba(255, 0, 127, 0.5); }
+        .neon-text-amber { text-shadow: 0 0 10px rgba(251, 191, 36, 0.85), 0 0 22px rgba(251, 191, 36, 0.5); }
+        .neon-box {
+            background: rgba(10, 14, 30, 0.82);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.12), inset 0 0 12px rgba(0, 243, 255, 0.05);
+        }
+        .cyber-btn {
+            background: linear-gradient(135deg, #00f3ff 0%, #0066ff 100%);
+            color: #04040a;
+            font-weight: 900;
+            border-radius: 12px;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.6);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+        }
+        .cyber-btn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 0 25px rgba(0, 243, 255, 0.9); }
+        .cyber-btn-secondary {
+            background: rgba(255, 0, 127, 0.15);
+            color: #ff4da6;
+            border: 1px solid #ff007f;
+            border-radius: 12px;
+            box-shadow: 0 0 10px rgba(255, 0, 127, 0.3);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .cyber-btn-secondary:hover { background: rgba(255, 0, 127, 0.3); }
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            height: 5px;
+            border-radius: 4px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #00f3ff;
+            box-shadow: 0 0 8px #00f3ff;
+            cursor: pointer;
+        }
+        @keyframes pulseBeat {
+            0% { transform: scale(1); }
+            20% { transform: scale(1.16); }
+            100% { transform: scale(1); }
+        }
+        .beat-active { animation: pulseBeat 0.25s ease-out; }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 遊戲中 HUD -->
+    <div id="hud" class="hidden absolute top-0 left-0 w-full p-3 sm:p-4 pointer-events-none flex flex-col gap-2.5 z-10">
+        <!-- 上排主要資訊 -->
+        <div class="flex flex-wrap justify-between items-start gap-2 w-full">
+            <!-- 分數、波次與連擊 -->
+            <div class="neon-box px-3.5 py-2 rounded-xl flex items-center gap-3.5 pointer-events-auto">
+                <div>
+                    <div class="text-[10px] text-cyan-300 tracking-wider">WAVE 波次</div>
+                    <div id="wave-display" class="text-xl sm:text-2xl font-cyber font-black text-amber-400 neon-text-amber">01</div>
+                </div>
+                <div class="h-8 w-px bg-cyan-500/30"></div>
+                <div>
+                    <div class="text-[10px] text-cyan-300 tracking-wider">SCORE 分數</div>
+                    <div id="score-display" class="text-xl sm:text-2xl font-cyber font-black text-white neon-text-cyan">0</div>
+                </div>
+                <div class="h-8 w-px bg-cyan-500/30"></div>
+                <div>
+                    <div class="text-[10px] text-pink-300 tracking-wider">COMBO 節拍連擊</div>
+                    <div id="combo-display" class="text-lg sm:text-xl font-cyber font-bold text-pink-400">x1</div>
+                </div>
+            </div>
+
+            <!-- 中央：即時音量 + 音高(Pitch)頻率分析儀 -->
+            <div class="neon-box px-3.5 py-2 rounded-xl flex flex-col gap-1.5 w-64 sm:w-80 pointer-events-auto">
+                <div class="flex justify-between items-center text-[11px]">
+                    <span id="mic-status-label" class="text-cyan-300 font-bold flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        聲學感測中
+                    </span>
+                    <span id="pitch-mode-badge" class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px]">
+                        標準頻率 (180Hz)
+                    </span>
+                </div>
+
+                <!-- 音量能量條 -->
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-gray-400 w-7">音量</span>
+                    <div class="relative flex-1 h-2.5 bg-gray-900 rounded-full overflow-hidden border border-gray-700">
+                        <div id="mic-meter-fill" class="h-full bg-cyan-400 w-0 transition-all duration-75"></div>
+                        <div class="absolute top-0 bottom-0 left-[84%] w-0.5 bg-pink-500" title="大喊震波門檻"></div>
+                    </div>
+                    <span id="mic-db-text" class="font-cyber text-[10px] text-gray-300 w-8 text-right">0%</span>
+                </div>
+
+                <!-- 音高頻譜條 -->
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] text-gray-400 w-7">音高</span>
+                    <div class="relative flex-1 h-2.5 bg-gradient-to-r from-indigo-600 via-cyan-400 to-amber-400 rounded-full overflow-hidden border border-gray-700 opacity-85">
+                        <div id="pitch-indicator" class="absolute top-0 bottom-0 w-2 bg-white shadow-[0_0_8px_#fff] rounded-full transition-all duration-75" style="left: 40%;"></div>
+                    </div>
+                    <span id="pitch-hz-text" class="font-cyber text-[10px] text-amber-300 w-11 text-right">--- Hz</span>
+                </div>
+
+                <!-- 靈敏度與語音辨識狀態 -->
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <div class="flex items-center gap-1.5 flex-1">
+                        <span class="text-[10px] text-gray-400 whitespace-nowrap">靈敏度</span>
+                        <input type="range" id="sensitivity-slider" min="0.5" max="3.0" step="0.1" value="1.5" class="w-full">
+                    </div>
+                    <div id="voice-cmd-status" class="text-[10px] text-emerald-300 truncate max-w-[115px]" title="支援語音指令：護盾、超載、震波">
+                        🎙️ 語音待命
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：生命值、技能狀態與靜音 -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <div class="neon-box px-3 py-2 rounded-xl flex flex-col items-end gap-1">
+                    <div id="health-container" class="flex items-center gap-1"></div>
+                    <div class="w-24 h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                        <div id="energy-bar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400 w-full transition-all"></div>
+                    </div>
+                </div>
+                <button id="mute-btn" class="neon-box p-2.5 rounded-xl text-cyan-300 hover:text-white transition" title="切換合成器節拍與音效">
+                    <span id="mute-icon" class="text-base">🔊</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 次排：即時節拍器 (BPM Beat) 與快捷技能提示 -->
+        <div class="flex flex-wrap justify-center items-center gap-2">
+            <div id="beat-indicator" class="neon-box px-3 py-1 rounded-full flex items-center gap-2 text-xs font-bold border-cyan-400/50">
+                <span id="beat-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                <span class="font-cyber text-cyan-200">128 BPM 節拍同步</span>
+                <span class="text-[10px] text-gray-400">(踩點射擊觸發散射)</span>
+            </div>
+            <div id="skill-badges" class="flex gap-1.5 text-[11px]">
+                <span id="badge-shield" class="px-2.5 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/50 text-indigo-200">🗣️「護盾」[Q]</span>
+                <span id="badge-overdrive" class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200">🗣️「超載」[E]</span>
+                <span id="badge-wave" class="px-2.5 py-1 rounded-full bg-pink-500/20 border border-pink-400/50 text-pink-200">🗣️「震波」/ 大喊 [F]</span>
+            </div>
+        </div>
+
+        <!-- BOSS 血條 -->
+        <div id="boss-hud" class="hidden self-center w-full max-w-xl neon-box px-4 py-2 rounded-2xl border-pink-500/60 mt-1">
+            <div class="flex justify-between items-center text-xs font-bold mb-1">
+                <span class="text-pink-400 neon-text-pink">⚠️ BOSS：頻率吞噬者 OMEGA</span>
+                <span id="boss-shield-hint" class="px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 animate-pulse">
+                    弱點頻率：高音 (>360Hz)
+                </span>
+            </div>
+            <div class="w-full h-3 bg-gray-900 rounded-full overflow-hidden border border-pink-500/40">
+                <div id="boss-hp-fill" class="h-full bg-gradient-to-r from-pink-600 via-purple-500 to-amber-400 w-full transition-all duration-100"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="absolute inset-0 flex items-center justify-center p-4 z-20 bg-black/65 backdrop-blur-sm overflow-y-auto">
+        <div class="neon-box max-w-3xl w-full p-5 sm:p-7 rounded-3xl text-center flex flex-col gap-4 my-auto">
+            <div>
+                <div class="inline-block px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-xs font-bold tracking-widest mb-1.5">
+                    PITCH + RHYTHM + VOICE COMMAND + TACTICAL CONTROLS
+                </div>
+                <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white neon-text-cyan">
+                    聲波突擊 <span class="text-pink-500 neon-text-pink">2.0</span>
+                </h1>
+                <p class="text-gray-300 text-xs sm:text-sm mt-1">
+                    結合「音高頻率切換」、「節拍踩點連擊」、「語音指令」與「鍵鼠戰術連攜」的賽博空戰
+                </p>
+            </div>
+
+            <!-- 四大系統說明卡片 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left text-xs">
+                <div class="bg-slate-900/85 border border-amber-400/40 p-3 rounded-2xl">
+                    <div class="text-amber-300 font-bold text-sm mb-1">🎵 1. 音高 (Pitch) 武器變形</div>
+                    <ul class="text-gray-300 space-y-1">
+                        <li>• <strong class="text-amber-300">高音哼唱 / 吹口哨 (>360Hz)：</strong>穿透光束，專破重甲與高頻護盾。</li>
+                        <li>• <strong class="text-cyan-300">中音發聲 (145~360Hz)：</strong>標準反重力推進與電漿連射。</li>
+                        <li>• <strong class="text-indigo-300">低沉嗓音 (<145Hz)：</strong>啟動重力力場，減緩墜落並彈開流彈。</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-900/85 border border-pink-500/40 p-3 rounded-2xl">
+                    <div class="text-pink-400 font-bold text-sm mb-1">🗣️ 2. 語音指令 & 大喊震波</div>
+                    <ul class="text-gray-300 space-y-1">
+                        <li>• <strong class="text-white">大喊音量爆表：</strong>釋放全屏【聲波震波】清除彈幕。</li>
+                        <li>• <strong class="text-indigo-300">喊「護盾」[Q]：</strong>展開 3.5 秒全向防護罩。</li>
+                        <li>• <strong class="text-amber-300">喊「超載」[E]：</strong>4 秒無限火力狂暴連射。</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-900/85 border border-cyan-400/40 p-3 rounded-2xl">
+                    <div class="text-cyan-300 font-bold text-sm mb-1">🥁 3. 128 BPM 賽博節拍同步</div>
+                    <ul class="text-gray-300 space-y-1">
+                        <li>• 機甲周圍有<strong class="text-cyan-300">節拍收縮光環</strong>，隨背景合成器鼓點律動。</li>
+                        <li>• 在節拍瞬間開火觸發 <strong class="text-pink-400">PERFECT BEAT</strong>，射出三向散射並疊加連擊倍率！</li>
+                    </ul>
+                </div>
+
+                <div class="bg-slate-900/85 border border-emerald-400/40 p-3 rounded-2xl">
+                    <div class="text-emerald-300 font-bold text-sm mb-1">🖱️ 4. 鍵盤滑鼠深度戰術配合</div>
+                    <ul class="text-gray-300 space-y-1">
+                        <li>• <strong class="text-white">滑鼠左鍵 / 右鍵：</strong>左鍵射擊；<strong class="text-amber-300">按住右鍵蓄力磁軌砲</strong>。</li>
+                        <li>• <strong class="text-white">WASD / 方向鍵 + Shift：</strong>移動閃避，Shift 觸發無敵相位衝刺。</li>
+                        <li>• <strong class="text-gray-400">鍵盤數字鍵 1 / 2 / 3：</strong>可手動鎖定低 / 中 / 高音頻模式。</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div id="mic-warning-box" class="hidden bg-amber-500/20 border border-amber-400 text-amber-200 text-xs p-2.5 rounded-xl text-left">
+                ⚠️ <span id="mic-warning-text"></span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="start-mic-btn" class="cyber-btn flex-1 py-3 px-6 text-base sm:text-lg">
+                    🎙️ 啟用全聲學感測 (音量+音高+語音) 開始
+                </button>
+                <button id="start-nomic-btn" class="cyber-btn-secondary py-3 px-5 text-sm font-bold">
+                    ⌨️ 純鍵鼠戰術模式
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲結束畫面 -->
+    <div id="gameover-screen" class="hidden absolute inset-0 flex items-center justify-center p-4 z-20 bg-black/75 backdrop-blur-md">
+        <div class="neon-box max-w-md w-full p-6 sm:p-8 rounded-3xl text-center flex flex-col gap-5 border-pink-500/50">
+            <div>
+                <div class="text-pink-500 font-cyber font-bold tracking-widest text-sm mb-1">FREQUENCY LOST</div>
+                <h2 class="text-3xl font-black text-white neon-text-pink">機甲同步中斷</h2>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 bg-slate-900/90 border border-white/10 rounded-2xl p-4">
+                <div>
+                    <div class="text-[11px] text-gray-400">抵達波次</div>
+                    <div id="final-wave" class="text-2xl font-cyber font-black text-amber-400 mt-1">1</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-gray-400">本次得分</div>
+                    <div id="final-score" class="text-2xl font-cyber font-black text-cyan-400 mt-1">0</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-gray-400">歷史最高</div>
+                    <div id="final-highscore" class="text-2xl font-cyber font-black text-pink-400 mt-1">0</div>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="cyber-btn w-full py-3.5 text-lg font-black">
+                🔄 重新同步出擊
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const startScreen = document.getElementById('start-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const hud = document.getElementById('hud');
+const bossHud = document.getElementById('boss-hud');
+
+const scoreDisplay = document.getElementById('score-display');
+const waveDisplay = document.getElementById('wave-display');
+const comboDisplay = document.getElementById('combo-display');
+const healthContainer = document.getElementById('health-container');
+const energyBar = document.getElementById('energy-bar');
+
+const micMeterFill = document.getElementById('mic-meter-fill');
+const micDbText = document.getElementById('mic-db-text');
+const pitchIndicator = document.getElementById('pitch-indicator');
+const pitchHzText = document.getElementById('pitch-hz-text');
+const pitchModeBadge = document.getElementById('pitch-mode-badge');
+const voiceCmdStatus = document.getElementById('voice-cmd-status');
+const beatIndicator = document.getElementById('beat-indicator');
+const beatDot = document.getElementById('beat-dot');
+
+let gameState = 'START';
+let score = 0;
+let highScore = parseInt(localStorage.getItem('sonicSurgeV2High')) || 0;
+let wave = 1;
+let waveProgress = 0;
+let waveTarget = 1200;
+let combo = 1;
+let frames = 0;
+let isMuted = false;
+let screenShake = 0;
+
+const BPM = 128;
+const BEAT_INTERVAL_SEC = 60 / BPM;
+let beatPhase = 0;
+let lastBeatIndex = -1;
+
+let audioCtx = null;
+let analyser = null;
+let micStream = null;
+let timeDataArray = null;
+let freqDataArray = null;
+let isMicActive = false;
+let micSensitivity = 1.5;
+
+let currentVolume = 0;
+let currentPitchHz = 0;
+let pitchMode = 'MID';
+let manualPitchOverride = null;
+
+let recognition = null;
+
+const keys = { left: false, right: false, up: false, down: false, space: false };
+const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, leftDown: false, rightDown: false };
+
+let bullets = [];
+let enemies = [];
+let enemyBullets = [];
+let particles = [];
+let shockwaves = [];
+let floatingTexts = [];
+let railgunBeams = [];
+let boss = null;
+
+const player = {
+    x: 180,
+    y: 300,
+    vx: 0,
+    vy: 0,
+    radius: 20,
+    hp: 5,
+    maxHp: 5,
+    energy: 100,
+    invincibleTimer: 0,
+    shootCooldown: 0,
+    shockwaveCooldown: 0,
+    dashCooldown: 0,
+    shieldTimer: 0,
+    overdriveTimer: 0,
+    railgunCharge: 0,
+    angle: 0,
+    thrusterFlame: 0
+};
+
+function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function initAudio() {
+    if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+const SynthAudio = {
+    playBeat(beatNum) {
+        if (isMuted || !audioCtx || gameState !== 'PLAYING') return;
+        const now = audioCtx.currentTime;
+        const isDownbeat = beatNum % 4 === 0;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isDownbeat ? 135 : 95, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+        gain.gain.setValueAtTime(isDownbeat ? 0.18 : 0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+    },
+    playShoot(mode, isPerfectBeat) {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        if (mode === 'HIGH') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(isPerfectBeat ? 1400 : 1100, now);
+            osc.frequency.exponentialRampToValueAtTime(320, now + 0.11);
+        } else if (mode === 'LOW') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(320, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.14);
+        } else {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(isPerfectBeat ? 980 : 760, now);
+            osc.frequency.exponentialRampToValueAtTime(180, now + 0.11);
+        }
+        gain.gain.setValueAtTime(isPerfectBeat ? 0.14 : 0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+    },
+    playRailgun() {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1600, now);
+        osc.frequency.exponentialRampToValueAtTime(60, now + 0.45);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.45);
+    },
+    playExplosion() {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(30, now + 0.22);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+    },
+    playShockwave() {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.2);
+        osc.frequency.exponentialRampToValueAtTime(45, now + 0.55);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.55);
+    },
+    playSkill() {
+        if (isMuted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(660, now + 0.08);
+        osc.frequency.setValueAtTime(880, now + 0.16);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+    }
+};
+
+async function setupAudioSensors() {
+    initAudio();
+    try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true },
+            video: false
+        });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.5;
+        source.connect(analyser);
+
+        timeDataArray = new Float32Array(analyser.fftSize);
+        freqDataArray = new Uint8Array(analyser.frequencyBinCount);
+        isMicActive = true;
+
+        setupVoiceCommands();
+        return true;
+    } catch (err) {
+        isMicActive = false;
+        const warnBox = document.getElementById('mic-warning-box');
+        warnBox.classList.remove('hidden');
+        document.getElementById('mic-warning-text').textContent =
+            '無法取得麥克風權限，已切換為「純鍵鼠模式」（空白鍵上升、1/2/3切換頻率、Q/E/F/Shift 施放技能）。';
+        return false;
+    }
+}
+
+function detectPitch(buffer, sampleRate) {
+    let size = buffer.length;
+    let rms = 0;
+    for (let i = 0; i < size; i++) {
+        rms += buffer[i] * buffer[i];
+    }
+    rms = Math.sqrt(rms / size);
+    if (rms < 0.018) return -1;
+
+    let r1 = 0, r2 = size - 1, thres = 0.2;
+    for (let i = 0; i < size / 2; i++) {
+        if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+    }
+    for (let i = 1; i < size / 2; i++) {
+        if (Math.abs(buffer[size - i]) < thres) { r2 = size - i; break; }
+    }
+
+    const trimmed = buffer.slice(r1, r2);
+    size = trimmed.length;
+    if (size < 32) return -1;
+
+    const c = new Array(size).fill(0);
+    for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size - i; j++) {
+            c[i] = c[i] + trimmed[j] * trimmed[j + i];
+        }
+    }
+
+    let d = 0;
+    while (c[d] > c[d + 1]) d++;
+    let maxval = -1, maxpos = -1;
+    for (let i = d; i < size; i++) {
+        if (c[i] > maxval) {
+            maxval = c[i];
+            maxpos = i;
+        }
+    }
+    let T0 = maxpos;
+    if (T0 <= 0) return -1;
+    const freq = sampleRate / T0;
+    return (freq >= 75 && freq <= 1200) ? Math.round(freq) : -1;
+}
+
+function setupVoiceCommands() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        voiceCmdStatus.textContent = '⚠️ 不支援語音字詞';
+        return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'zh-TW';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onstart = () => {
+        voiceCmdStatus.textContent = '🎙️ 語音指令監聽中';
+    };
+
+    recognition.onresult = (event) => {
+        if (gameState !== 'PLAYING') return;
+        const lastIdx = event.results.length - 1;
+        const transcript = event.results[lastIdx][0].transcript.trim().toLowerCase();
+        voiceCmdStatus.textContent = `🗣️「${transcript.slice(-6)}」`;
+
+        if (transcript.includes('護盾') || transcript.includes('防護') || transcript.includes('shield')) {
+            activateShieldSkill();
+        } else if (transcript.includes('超載') || transcript.includes('連射') || transcript.includes('火力') || transcript.includes('fire')) {
+            activateOverdriveSkill();
+        } else if (transcript.includes('震波') || transcript.includes('淨化') || transcript.includes('爆') || transcript.includes('blast')) {
+            triggerShockwave();
+        }
+    };
+
+    recognition.onerror = () => {};
+    recognition.onend = () => {
+        if (gameState === 'PLAYING' && isMicActive) {
+            try { recognition.start(); } catch (e) {}
+        }
+    };
+
+    try { recognition.start(); } catch (e) {}
+}
+
+function updateAcousticAnalysis() {
+    if (!isMicActive || !analyser) {
+        currentVolume = keys.space ? 0.65 : 0;
+        pitchMode = manualPitchOverride || 'MID';
+        updateAcousticHUD(currentVolume, pitchMode === 'HIGH' ? 480 : pitchMode === 'LOW' ? 110 : 220);
+        return;
+    }
+
+    analyser.getFloatTimeDomainData(timeDataArray);
+    analyser.getByteFrequencyData(freqDataArray);
+
+    let sum = 0;
+    for (let i = 0; i < timeDataArray.length; i++) {
+        sum += timeDataArray[i] * timeDataArray[i];
+    }
+    const rms = Math.sqrt(sum / timeDataArray.length);
+    const adjustedVol = Math.max(0, rms - 0.012) * 4.8 * micSensitivity;
+    currentVolume = Math.min(1.0, Math.max(adjustedVol, keys.space ? 0.55 : 0));
+
+    const detectedHz = detectPitch(timeDataArray, audioCtx.sampleRate);
+    if (detectedHz > 0) {
+        currentPitchHz = currentPitchHz === 0 ? detectedHz : Math.round(currentPitchHz * 0.65 + detectedHz * 0.35);
+    } else if (currentVolume < 0.08) {
+        currentPitchHz = 0;
+    }
+
+    if (manualPitchOverride) {
+        pitchMode = manualPitchOverride;
+    } else if (currentPitchHz >= 360) {
+        pitchMode = 'HIGH';
+    } else if (currentPitchHz > 0 && currentPitchHz <= 145) {
+        pitchMode = 'LOW';
+    } else {
+        pitchMode = 'MID';
+    }
+
+    updateAcousticHUD(currentVolume, currentPitchHz);
+}
+
+function updateAcousticHUD(vol, hz) {
+    const pct = Math.round(vol * 100);
+    micMeterFill.style.width = `${pct}%`;
+    micDbText.textContent = `${pct}%`;
+    micMeterFill.style.backgroundColor = vol >= 0.84 ? '#ff007f' : '#00f3ff';
+
+    pitchHzText.textContent = hz > 0 ? `${hz} Hz` : (manualPitchOverride ? '手動鎖定' : '--- Hz');
+    const pitchPct = hz > 0 ? Math.min(95, Math.max(5, ((hz - 80) / 520) * 100)) : (pitchMode === 'HIGH' ? 88 : pitchMode === 'LOW' ? 12 : 45);
+    pitchIndicator.style.left = `${pitchPct}%`;
+
+    if (pitchMode === 'HIGH') {
+        pitchModeBadge.textContent = '⚡ 高頻穿透光束';
+        pitchModeBadge.className = 'px-2 py-0.5 rounded bg-amber-500/30 text-amber-300 font-bold text-[10px]';
+    } else if (pitchMode === 'LOW') {
+        pitchModeBadge.textContent = '🛡️ 低頻重力護盾';
+        pitchModeBadge.className = 'px-2 py-0.5 rounded bg-indigo-500/30 text-indigo-300 font-bold text-[10px]';
+    } else {
+        pitchModeBadge.textContent = '💠 中頻標準電漿';
+        pitchModeBadge.className = 'px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold text-[10px]';
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
+    if (e.code === 'Space') { e.preventDefault(); keys.space = true; }
+
+    if (gameState !== 'PLAYING') return;
+
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerPhaseDash();
+    if (e.code === 'KeyQ') activateShieldSkill();
+    if (e.code === 'KeyE') activateOverdriveSkill();
+    if (e.code === 'KeyF') triggerShockwave();
+
+    if (e.code === 'Digit1') { manualPitchOverride = 'LOW'; addFloatingText(player.x, player.y - 35, '鎖定：低頻重力態', '#818cf8'); }
+    if (e.code === 'Digit2') { manualPitchOverride = 'MID'; addFloatingText(player.x, player.y - 35, '鎖定：中頻標準態', '#00f3ff'); }
+    if (e.code === 'Digit3') { manualPitchOverride = 'HIGH'; addFloatingText(player.x, player.y - 35, '鎖定：高頻穿透態', '#fbbf24'); }
+    if (e.code === 'Digit0') { manualPitchOverride = null; addFloatingText(player.x, player.y - 35, '恢復：聲控自動音高', '#ffffff'); }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
+    if (e.code === 'Space') keys.space = false;
+});
+
+window.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+    if (e.button === 0) {
+        mouse.leftDown = true;
+        shootWeapon();
+    } else if (e.button === 2) {
+        mouse.rightDown = true;
+    }
+});
+
+window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouse.leftDown = false;
+    if (e.button === 2) {
+        if (gameState === 'PLAYING' && player.railgunCharge >= 25) {
+            fireRailgun();
+        }
+        mouse.rightDown = false;
+        player.railgunCharge = 0;
+    }
+});
+
+document.getElementById('sensitivity-slider').addEventListener('input', (e) => {
+    micSensitivity = parseFloat(e.target.value);
+});
+
+document.getElementById('mute-btn').addEventListener('click', () => {
+    isMuted = !isMuted;
+    document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+});
+
+document.getElementById('start-mic-btn').addEventListener('click', async () => {
+    await setupAudioSensors();
+    startGame();
+});
+
+document.getElementById('start-nomic-btn').addEventListener('click', () => {
+    initAudio();
+    isMicActive = false;
+    startGame();
+});
+
+document.getElementById('restart-btn').addEventListener('click', startGame);
+
+function isOnBeat() {
+    return beatPhase < 0.22 || beatPhase > 0.78;
+}
+
+function shootWeapon() {
+    const cooldownTarget = player.overdriveTimer > 0 ? 4 : 10;
+    if (player.shootCooldown > 0) return;
+    player.shootCooldown = cooldownTarget;
+
+    const onBeat = isOnBeat();
+    const baseAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+    if (onBeat) {
+        combo = Math.min(8, combo + 1);
+        comboDisplay.textContent = `x${combo}`;
+        if (combo % 2 === 0) addFloatingText(player.x, player.y - 32, `PERFECT BEAT x${combo}!`, '#ff007f');
+    }
+
+    const angles = (onBeat || player.overdriveTimer > 0)
+        ? [baseAngle - 0.14, baseAngle, baseAngle + 0.14]
+        : [baseAngle];
+
+    angles.forEach((ang) => {
+        const isHigh = pitchMode === 'HIGH';
+        const isLow = pitchMode === 'LOW';
+        const speed = isHigh ? 21 : (isLow ? 13 : 16);
+
+        bullets.push({
+            x: player.x + Math.cos(ang) * 24,
+            y: player.y + Math.sin(ang) * 24,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            radius: isHigh ? 5 : (isLow ? 8 : 5.5),
+            mode: pitchMode,
+            pierce: isHigh ? 2 : 0,
+            damage: isHigh ? 2 : (isLow ? 1.5 : 1)
+        });
+    });
+
+    SynthAudio.playShoot(pitchMode, onBeat);
+}
+
+function fireRailgun() {
+    const power = player.railgunCharge / 60;
+    const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    const endX = player.x + Math.cos(angle) * 1600;
+    const endY = player.y + Math.sin(angle) * 1600;
+
+    railgunBeams.push({
+        x1: player.x,
+        y1: player.y,
+        x2: endX,
+        y2: endY,
+        width: 14 + power * 18,
+        alpha: 1.0,
+        color: pitchMode === 'HIGH' ? '#fbbf24' : '#00f3ff'
+    });
+
+    screenShake = 16;
+    SynthAudio.playRailgun();
+    addFloatingText(player.x, player.y - 45, 'RAILGUN 磁軌貫穿！', '#fbbf24');
+
+    const dmg = Math.round(6 + power * 10);
+    enemies.forEach((en) => {
+        if (pointToLineDist(en.x, en.y, player.x, player.y, endX, endY) < en.radius + 20) {
+            en.hp -= dmg;
+            createParticles(en.x, en.y, '#fbbf24', 12, 6);
+        }
+    });
+    if (boss && pointToLineDist(boss.x, boss.y, player.x, player.y, endX, endY) < boss.radius + 25) {
+        damageBoss(dmg, true);
+    }
+}
+
+function pointToLineDist(px, py, x1, y1, x2, y2) {
+    const A = px - x1, B = py - y1, C = x2 - x1, D = y2 - y1;
+    const dot = A * C + B * D;
+    const lenSq = C * C + D * D;
+    let param = lenSq !== 0 ? dot / lenSq : -1;
+    param = Math.max(0, Math.min(1, param));
+    const xx = x1 + param * C, yy = y1 + param * D;
+    return Math.hypot(px - xx, py - yy);
+}
+
+function triggerPhaseDash() {
+    if (player.dashCooldown > 0) return;
+    player.dashCooldown = 75;
+    player.invincibleTimer = Math.max(player.invincibleTimer, 24);
+    const dashAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    player.vx += Math.cos(dashAngle) * 18;
+    player.vy += Math.sin(dashAngle) * 18;
+    createParticles(player.x, player.y, '#00f3ff', 15, 5);
+    addFloatingText(player.x, player.y - 25, 'PHASE DASH!', '#00f3ff');
+}
+
+function activateShieldSkill() {
+    if (player.energy < 35 || player.shieldTimer > 0) return;
+    player.energy -= 35;
+    player.shieldTimer = 210;
+    SynthAudio.playSkill();
+    addFloatingText(player.x, player.y - 40, '🛡️ 聲波護盾啟動！', '#818cf8');
+}
+
+function activateOverdriveSkill() {
+    if (player.energy < 40 || player.overdriveTimer > 0) return;
+    player.energy -= 40;
+    player.overdriveTimer = 240;
+    SynthAudio.playSkill();
+    addFloatingText(player.x, player.y - 40, '🔥 武器系統超載！', '#fbbf24');
+}
+
+function triggerShockwave() {
+    if (player.shockwaveCooldown > 0) return;
+    player.shockwaveCooldown = 210;
+    screenShake = 18;
+    SynthAudio.playShockwave();
+
+    shockwaves.push({
+        x: player.x,
+        y: player.y,
+        radius: 20,
+        maxRadius: Math.max(canvas.width, canvas.height) * 0.65,
+        alpha: 1.0
+    });
+    addFloatingText(player.x, player.y - 45, '💥 SONIC BLAST 聲波震波！', '#ff007f');
+}
+
+function startGame() {
+    gameState = 'PLAYING';
+    score = 0;
+    wave = 1;
+    waveProgress = 0;
+    waveTarget = 1200;
+    combo = 1;
+    frames = 0;
+    boss = null;
+
+    player.x = Math.min(180, canvas.width * 0.22);
+    player.y = canvas.height * 0.5;
+    player.vx = 0;
+    player.vy = 0;
+    player.hp = player.maxHp;
+    player.energy = 100;
+    player.invincibleTimer = 60;
+    player.shieldTimer = 0;
+    player.overdriveTimer = 0;
+
+    bullets = [];
+    enemies = [];
+    enemyBullets = [];
+    particles = [];
+    shockwaves = [];
+    railgunBeams = [];
+    floatingTexts = [];
+
+    updateHealthUI();
+    scoreDisplay.textContent = '0';
+    waveDisplay.textContent = '01';
+    comboDisplay.textContent = 'x1';
+    bossHud.classList.add('hidden');
+
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+}
+
+function advanceWave() {
+    wave++;
+    waveProgress = 0;
+    waveTarget = Math.round(waveTarget * 1.35);
+    waveDisplay.textContent = String(wave).padStart(2, '0');
+    player.hp = Math.min(player.maxHp, player.hp + 1);
+    updateHealthUI();
+    SynthAudio.playSkill();
+    addFloatingText(canvas.width * 0.5, canvas.height * 0.35, `⚡ WAVE ${wave} 頻率升級！`, '#fbbf24');
+
+    if (wave % 3 === 0) {
+        spawnBoss();
+    }
+}
+
+function spawnBoss() {
+    const maxHp = 80 + wave * 25;
+    boss = {
+        x: canvas.width + 120,
+        targetX: canvas.width * 0.78,
+        y: canvas.height * 0.5,
+        radius: 65,
+        hp: maxHp,
+        maxHp: maxHp,
+        shieldFreq: 'HIGH',
+        freqSwitchTimer: 360,
+        shootTimer: 70,
+        phase: 0
+    };
+    bossHud.classList.remove('hidden');
+    updateBossUI();
+}
+
+function updateBossUI() {
+    if (!boss) return;
+    const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+    document.getElementById('boss-hp-fill').style.width = `${pct}%`;
+    const hint = document.getElementById('boss-shield-hint');
+    if (boss.shieldFreq === 'HIGH') {
+        hint.textContent = '弱點頻率：高音 (>360Hz) 或按 [3]';
+        hint.className = 'px-2 py-0.5 rounded bg-amber-500/30 text-amber-200';
+    } else {
+        hint.textContent = '弱點頻率：低音 (<145Hz) 或按 [1]';
+        hint.className = 'px-2 py-0.5 rounded bg-indigo-500/30 text-indigo-200';
+    }
+}
+
+function damageBoss(amount, ignoreShield = false) {
+    if (!boss) return;
+    const matched = ignoreShield || (pitchMode === boss.shieldFreq);
+    const finalDmg = matched ? amount * 1.5 : amount * 0.25;
+    boss.hp -= finalDmg;
+
+    if (!matched && frames % 15 === 0) {
+        addFloatingText(boss.x - 40, boss.y - 40, '頻率不符！傷害減半', '#94a3b8');
+    }
+    updateBossUI();
+
+    if (boss.hp <= 0) {
+        createParticles(boss.x, boss.y, '#ff007f', 45, 10);
+        createParticles(boss.x, boss.y, '#fbbf24', 35, 8);
+        SynthAudio.playShockwave();
+        screenShake = 25;
+        addScore(2500);
+        addFloatingText(boss.x, boss.y, 'BOSS 擊破！+2500', '#fbbf24');
+        boss = null;
+        bossHud.classList.add('hidden');
+    }
+}
+
+function addScore(pts) {
+    const gained = Math.round(pts * (1 + (combo - 1) * 0.15));
+    score += gained;
+    waveProgress += gained;
+    scoreDisplay.textContent = score;
+    if (!boss && waveProgress >= waveTarget) {
+        advanceWave();
+    }
+}
+
+function spawnEnemy() {
+    if (boss) return;
+    const speedMult = 1 + (wave - 1) * 0.12;
+    const y = Math.random() * (canvas.height - 150) + 80;
+    const x = canvas.width + 40;
+    const rand = Math.random();
+
+    if (rand < 0.45) {
+        enemies.push({
+            type: 'drone', x, y, baseY: y,
+            vx: -(3.6 + Math.random() * 1.8) * speedMult,
+            radius: 17, hp: 1.5, color: '#ff007f', phase: Math.random() * 6, points: 100
+        });
+    } else if (rand < 0.78) {
+        enemies.push({
+            type: 'prism', x, y,
+            vx: -(2.1 + Math.random()) * speedMult,
+            radius: 27, hp: 4 + Math.floor(wave / 2), maxHp: 4 + Math.floor(wave / 2),
+            color: '#fbbf24', rotation: 0, points: 250
+        });
+    } else {
+        enemies.push({
+            type: 'shooter', x, y,
+            vx: -(2.3 * speedMult),
+            radius: 21, hp: 2.5, maxHp: 2.5,
+            color: '#38bdf8', shootTimer: 85, points: 200
+        });
+    }
+}
+
+function damagePlayer() {
+    if (player.invincibleTimer > 0 || player.shieldTimer > 0) return;
+    player.hp--;
+    player.invincibleTimer = 75;
+    combo = 1;
+    comboDisplay.textContent = 'x1';
+    screenShake = 15;
+    updateHealthUI();
+    createParticles(player.x, player.y, '#ff007f', 20, 7);
+
+    if (player.hp <= 0) {
+        gameState = 'GAMEOVER';
+        if (score > highScore) {
+            highScore = score;
+            localStorage.setItem('sonicSurgeV2High', highScore);
+        }
+        document.getElementById('final-wave').textContent = wave;
+        document.getElementById('final-score').textContent = score;
+        document.getElementById('final-highscore').textContent = highScore;
+        hud.classList.add('hidden');
+        gameoverScreen.classList.remove('hidden');
+    }
+}
+
+function updateHealthUI() {
+    healthContainer.innerHTML = '';
+    for (let i = 0; i < player.maxHp; i++) {
+        const active = i < player.hp;
+        const s = document.createElement('span');
+        s.className = `text-base ${active ? 'text-pink-500 drop-shadow-[0_0_6px_rgba(255,0,127,0.9)]' : 'text-gray-700'}`;
+        s.textContent = '♥';
+        healthContainer.appendChild(s);
+    }
+}
+
+function addFloatingText(x, y, text, color) {
+    floatingTexts.push({ x, y, text, color, life: 55, vy: -1.1 });
+}
+
+function createParticles(x, y, color, count = 12, maxSpeed = 6) {
+    for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = Math.random() * maxSpeed + 1;
+        particles.push({
+            x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+            radius: Math.random() * 3.5 + 1.5, color, life: 30, maxLife: 30
+        });
+    }
+}
+
+function update() {
+    frames++;
+    updateAcousticAnalysis();
+
+    if (screenShake > 0) screenShake *= 0.88;
+    if (screenShake < 0.4) screenShake = 0;
+
+    if (gameState !== 'PLAYING') return;
+
+    const elapsedSec = frames / 60;
+    const totalBeats = elapsedSec / BEAT_INTERVAL_SEC;
+    beatPhase = totalBeats % 1;
+    const currentBeatIdx = Math.floor(totalBeats);
+    if (currentBeatIdx > lastBeatIndex) {
+        lastBeatIndex = currentBeatIdx;
+        SynthAudio.playBeat(currentBeatIdx);
+        beatIndicator.classList.remove('beat-active');
+        void beatIndicator.offsetWidth;
+        beatIndicator.classList.add('beat-active');
+        beatDot.style.backgroundColor = currentBeatIdx % 4 === 0 ? '#ff007f' : '#00f3ff';
+    }
+
+    const gravity = pitchMode === 'LOW' ? 0.24 : 0.42;
+    if (currentVolume > 0.10) {
+        player.vy -= currentVolume * 1.15;
+        player.thrusterFlame = currentVolume;
+    } else {
+        player.thrusterFlame *= 0.85;
+    }
+
+    if (currentVolume >= 0.84 && player.shockwaveCooldown === 0) {
+        triggerShockwave();
+    }
+
+    const accel = 0.85;
+    if (keys.left) player.vx -= accel;
+    if (keys.right) player.vx += accel;
+    if (keys.up) player.vy -= accel * 0.75;
+    if (keys.down) player.vy += accel * 0.75;
+
+    player.vy += gravity;
+    player.vx *= 0.88;
+    player.vy *= 0.91;
+
+    player.x += player.vx;
+    player.y += player.vy;
+
+    const margin = player.radius + 12;
+    player.x = Math.max(margin, Math.min(canvas.width * 0.75, player.x));
+    player.y = Math.max(margin + 65, Math.min(canvas.height - margin, player.y));
+
+    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+    player.energy = Math.min(100, player.energy + 0.14);
+    energyBar.style.width = `${player.energy}%`;
+
+    if (player.invincibleTimer > 0) player.invincibleTimer--;
+    if (player.shootCooldown > 0) player.shootCooldown--;
+    if (player.shockwaveCooldown > 0) player.shockwaveCooldown--;
+    if (player.dashCooldown > 0) player.dashCooldown--;
+    if (player.shieldTimer > 0) player.shieldTimer--;
+    if (player.overdriveTimer > 0) player.overdriveTimer--;
+
+    if (mouse.leftDown && player.shootCooldown === 0) shootWeapon();
+    if (mouse.rightDown && player.energy > 15) {
+        player.railgunCharge = Math.min(60, player.railgunCharge + 1.2);
+        player.energy = Math.max(0, player.energy - 0.45);
+    }
+
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        if (b.x < -30 || b.x > canvas.width + 30 || b.y < -30 || b.y > canvas.height + 30) {
+            bullets.splice(i, 1);
+        }
+    }
+
+    for (let i = railgunBeams.length - 1; i >= 0; i--) {
+        railgunBeams[i].alpha -= 0.05;
+        if (railgunBeams[i].alpha <= 0) railgunBeams.splice(i, 1);
+    }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.radius += 22;
+        sw.alpha = 1 - (sw.radius / sw.maxRadius);
+
+        for (let j = enemyBullets.length - 1; j >= 0; j--) {
+            if (Math.hypot(enemyBullets[j].x - sw.x, enemyBullets[j].y - sw.y) < sw.radius + 10) {
+                enemyBullets.splice(j, 1);
+            }
+        }
+        for (let k = enemies.length - 1; k >= 0; k--) {
+            if (Math.hypot(enemies[k].x - sw.x, enemies[k].y - sw.y) < sw.radius + enemies[k].radius) {
+                createParticles(enemies[k].x, enemies[k].y, enemies[k].color, 14, 6);
+                addScore(enemies[k].points);
+                enemies.splice(k, 1);
+            }
+        }
+        if (sw.radius >= sw.maxRadius) shockwaves.splice(i, 1);
+    }
+
+    if (boss) {
+        boss.phase += 0.03;
+        boss.x += (boss.targetX - boss.x) * 0.04;
+        boss.y = canvas.height * 0.5 + Math.sin(boss.phase) * (canvas.height * 0.25);
+
+        boss.freqSwitchTimer--;
+        if (boss.freqSwitchTimer <= 0) {
+            boss.freqSwitchTimer = 360;
+            boss.shieldFreq = boss.shieldFreq === 'HIGH' ? 'LOW' : 'HIGH';
+            updateBossUI();
+            addFloatingText(boss.x, boss.y - 80, `BOSS 切換護盾：${boss.shieldFreq === 'HIGH' ? '高音弱點' : '低音弱點'}`, '#ff007f');
+        }
+
+        boss.shootTimer--;
+        if (boss.shootTimer <= 0) {
+            boss.shootTimer = 65;
+            const baseAng = Math.atan2(player.y - boss.y, player.x - boss.x);
+            for (let s = -2; s <= 2; s++) {
+                const a = baseAng + s * 0.18;
+                enemyBullets.push({ x: boss.x - 40, y: boss.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, radius: 7 });
+            }
+        }
+
+        for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            if (Math.hypot(b.x - boss.x, b.y - boss.y) < b.radius + boss.radius) {
+                createParticles(b.x, b.y, '#fbbf24', 5, 3);
+                damageBoss(b.damage);
+                bullets.splice(j, 1);
+                if (!boss) break;
+            }
+        }
+    }
+
+    const spawnRate = Math.max(32, 80 - wave * 5);
+    if (frames % spawnRate === 0) spawnEnemy();
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i];
+        en.x += en.vx;
+        if (en.type === 'drone') { en.phase += 0.06; en.y = en.baseY + Math.sin(en.phase) * 45; }
+        if (en.type === 'prism') { en.rotation += 0.03; }
+        if (en.type === 'shooter') {
+            en.shootTimer--;
+            if (en.shootTimer <= 0 && en.x < canvas.width - 40) {
+                en.shootTimer = 105;
+                const a = Math.atan2(player.y - en.y, player.x - en.x);
+                enemyBullets.push({ x: en.x, y: en.y, vx: Math.cos(a) * 5.5, vy: Math.sin(a) * 5.5, radius: 6 });
+            }
+        }
+
+        for (let j = bullets.length - 1; j >= 0; j--) {
+            const b = bullets[j];
+            if (Math.hypot(b.x - en.x, b.y - en.y) < b.radius + en.radius) {
+                const bonus = (en.type === 'prism' && b.mode === 'HIGH') ? 2 : 1;
+                en.hp -= b.damage * bonus;
+                createParticles(b.x, b.y, b.mode === 'HIGH' ? '#fbbf24' : '#00f3ff', 5, 3);
+
+                if (b.pierce > 0) {
+                    b.pierce--;
+                } else {
+                    bullets.splice(j, 1);
+                }
+
+                if (en.hp <= 0) {
+                    addScore(en.points);
+                    createParticles(en.x, en.y, en.color, 16, 6);
+                    SynthAudio.playExplosion();
+                    enemies.splice(i, 1);
+                    break;
+                }
+            }
+        }
+
+        if (!enemies[i]) continue;
+
+        if (Math.hypot(player.x - en.x, player.y - en.y) < player.radius + en.radius - 4) {
+            createParticles(en.x, en.y, en.color, 14, 5);
+            enemies.splice(i, 1);
+            damagePlayer();
+            continue;
+        }
+
+        if (en.x < -60) enemies.splice(i, 1);
+    }
+
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.x += eb.vx;
+        eb.y += eb.vy;
+
+        const dist = Math.hypot(eb.x - player.x, eb.y - player.y);
+        if ((pitchMode === 'LOW' && currentVolume > 0.25 && dist < player.radius + 26) || (player.shieldTimer > 0 && dist < player.radius + 32)) {
+            eb.vx = -eb.vx * 1.4;
+            eb.vy = -eb.vy * 1.4;
+            createParticles(eb.x, eb.y, '#818cf8', 6, 3);
+            continue;
+        }
+
+        if (dist < eb.radius + player.radius - 3) {
+            enemyBullets.splice(i, 1);
+            damagePlayer();
+            continue;
+        }
+
+        if (eb.x < -30 || eb.x > canvas.width + 30 || eb.y < -30 || eb.y > canvas.height + 30) {
+            enemyBullets.splice(i, 1);
+        }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y += floatingTexts[i].vy;
+        floatingTexts[i].life--;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+function draw() {
+    ctx.save();
+    if (screenShake > 0) {
+        ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
+    ctx.clearRect(-20, -20, canvas.width + 40, canvas.height + 40);
+
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.05)';
+    ctx.lineWidth = 1;
+    const grid = 60;
+    const ox = -(frames * 1.6) % grid;
+    for (let x = ox; x < canvas.width; x += grid) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+    for (let y = 0; y < canvas.height; y += grid) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+    ctx.beginPath();
+    ctx.strokeStyle = pitchMode === 'HIGH' ? 'rgba(251, 191, 36, 0.25)' : (pitchMode === 'LOW' ? 'rgba(129, 140, 248, 0.25)' : 'rgba(0, 243, 255, 0.22)');
+    ctx.lineWidth = 2.5;
+    for (let x = 0; x <= canvas.width; x += 18) {
+        let boost = 0;
+        if (isMicActive && freqDataArray) {
+            const idx = Math.floor((x / canvas.width) * (freqDataArray.length * 0.4));
+            boost = (freqDataArray[idx] / 255) * 65 * micSensitivity;
+        }
+        const y = canvas.height * 0.5 + Math.sin(x * 0.012 + frames * 0.05) * (25 + currentVolume * 80 + boost);
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    shockwaves.forEach((sw) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 0, 127, ${sw.alpha})`;
+        ctx.lineWidth = 8 * sw.alpha + 2;
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    railgunBeams.forEach((rb) => {
+        ctx.save();
+        ctx.globalAlpha = rb.alpha;
+        ctx.strokeStyle = rb.color;
+        ctx.lineWidth = rb.width;
+        ctx.shadowColor = rb.color;
+        ctx.shadowBlur = 20;
+        ctx.beginPath();
+        ctx.moveTo(rb.x1, rb.y1);
+        ctx.lineTo(rb.x2, rb.y2);
+        ctx.stroke();
+        ctx.restore();
+    });
+
+    bullets.forEach((b) => {
+        ctx.save();
+        const col = b.mode === 'HIGH' ? '#fbbf24' : (b.mode === 'LOW' ? '#818cf8' : '#00f3ff');
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    enemies.forEach((en) => {
+        ctx.save();
+        ctx.translate(en.x, en.y);
+        ctx.strokeStyle = en.color;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = en.color;
+        ctx.shadowBlur = 10;
+
+        if (en.type === 'drone') {
+            ctx.beginPath();
+            ctx.moveTo(-en.radius, 0); ctx.lineTo(0, -en.radius * 0.8); ctx.lineTo(en.radius, 0); ctx.lineTo(0, en.radius * 0.8);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else if (en.type === 'prism') {
+            ctx.rotate(en.rotation);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const a = (i * Math.PI) / 3;
+                if (i === 0) ctx.moveTo(Math.cos(a) * en.radius, Math.sin(a) * en.radius);
+                else ctx.lineTo(Math.cos(a) * en.radius, Math.sin(a) * en.radius);
+            }
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.moveTo(-en.radius, 0); ctx.lineTo(en.radius * 0.8, -en.radius * 0.9); ctx.lineTo(en.radius * 0.4, 0); ctx.lineTo(en.radius * 0.8, en.radius * 0.9);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+    });
+
+    if (boss) {
+        ctx.save();
+        ctx.translate(boss.x, boss.y);
+        const shieldColor = boss.shieldFreq === 'HIGH' ? '#fbbf24' : '#818cf8';
+        ctx.strokeStyle = shieldColor;
+        ctx.lineWidth = 4;
+        ctx.shadowColor = shieldColor;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, boss.radius + 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.rotate(frames * 0.01);
+        ctx.fillStyle = '#1e1b4b';
+        ctx.strokeStyle = '#ff007f';
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            if (i === 0) ctx.moveTo(Math.cos(a) * boss.radius, Math.sin(a) * boss.radius);
+            else ctx.lineTo(Math.cos(a) * boss.radius, Math.sin(a) * boss.radius);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+    }
+
+    enemyBullets.forEach((eb) => {
+        ctx.save();
+        ctx.fillStyle = '#ff007f';
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    if (!(player.invincibleTimer > 0 && Math.floor(frames / 4) % 2 === 0)) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+
+        const themeColor = pitchMode === 'HIGH' ? '#fbbf24' : (pitchMode === 'LOW' ? '#818cf8' : '#00f3ff');
+
+        const ringRadius = player.radius + 8 + (1 - beatPhase) * 28;
+        ctx.strokeStyle = isOnBeat() ? 'rgba(255, 0, 127, 0.85)' : 'rgba(0, 243, 255, 0.25)';
+        ctx.lineWidth = isOnBeat() ? 2.5 : 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (player.shieldTimer > 0 || (pitchMode === 'LOW' && currentVolume > 0.25)) {
+            ctx.strokeStyle = '#818cf8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius + 26, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = themeColor;
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = themeColor;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(22, 0); ctx.lineTo(-14, -16); ctx.lineTo(-8, 0); ctx.lineTo(-14, 16);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.rotate(player.angle);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(6, -3, 20, 6);
+        if (player.railgunCharge > 0) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(28, 0, 4 + (player.railgunCharge / 60) * 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    particles.forEach((p) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    });
+
+    floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life / 20);
+        ctx.font = 'bold 15px "Orbitron", "Noto Sans TC", sans-serif';
+        ctx.fillStyle = ft.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+    });
+
+    if (gameState === 'PLAYING') {
+        ctx.save();
+        ctx.translate(mouse.x, mouse.y);
+        ctx.strokeStyle = isOnBeat() ? '#ff007f' : '#00f3ff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.stroke();
+
+        if (player.railgunCharge > 0) {
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + (player.railgunCharge / 60) * Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+window.onload = loop;
+</script>
+</body>
+</html>
